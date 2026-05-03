@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>نظام مخازن الصيانة السحابي</title>
+    <!-- Tailwind CSS for styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+Arabic:wght@100;400;700;900&display=swap');
+        body {
+            font-family: 'Noto Sans Arabic', sans-serif;
+            background-color: #f8fafc;
+        }
+        .modal {
+            display: none;
+            position: fixed;
+            inset: 0;
+            z-index: 50;
+            background: rgba(15, 23, 42, 0.6);
+            backdrop-filter: blur(4px);
+            align-items: center;
+            justify-content: center;
+        }
+        .modal.active {
+            display: flex;
+        }
+        @media print {
+            .print-hidden { display: none !important; }
+            .print-block { display: block !important; }
+            body { background: white; }
+        }
+    </style>
+</head>
+<body class="text-right">
+
+    <!-- Loading Screen -->
+    <div id="loadingScreen" class="fixed inset-0 z-[100] bg-slate-50 flex flex-col items-center justify-center">
+        <div class="w-12 h-12 border-4 border-blue-600 border-t-transparent rounded-full animate-spin mb-4"></div>
+        <p class="font-bold text-slate-600">جاري الاتصال بالسحابة...</p>
+    </div>
+
+    <!-- Header -->
+    <header class="bg-[#0f172a] text-white py-6 px-4 shadow-xl print-hidden border-b-4 border-blue-600">
+        <div class="max-w-7xl mx-auto flex flex-col md:flex-row justify-between items-center gap-4">
+            <div class="flex items-center gap-4">
+                <div class="bg-blue-600 p-3 rounded-2xl">
+                    <i data-lucide="wrench" class="w-8 h-8 text-white"></i>
+                </div>
+                <div>
+                    <h1 class="text-2xl font-black">مخازن الصيانة</h1>
+                    <div class="flex items-center gap-2 mt-1">
+                        <span class="flex items-center gap-1 text-[10px] bg-emerald-500 text-white px-2 py-0.5 rounded-full">
+                            <i data-lucide="cloud" class="w-2.5 h-2.5"></i> متصل سحابياً
+                        </span>
+                        <p class="text-blue-400 text-[10px] font-bold uppercase tracking-wider">Cloud Edition v3.3</p>
+                    </div>
+                </div>
+            </div>
+            <button onclick="toggleModal('settingsModal')" class="bg-white/10 p-3 rounded-xl hover:bg-white/20 transition-all">
+                <i data-lucide="settings" class="w-5 h-5"></i>
+            </button>
+        </div>
+    </header>
+
+    <main class="max-w-7xl mx-auto p-4 md:p-8">
+        <!-- Tabs -->
+        <div class="flex flex-wrap gap-3 mb-8 print-hidden">
+            <button onclick="switchTab('inventory')" id="tab-inventory" class="tab-btn flex items-center gap-2 px-8 py-4 rounded-2xl font-black transition-all bg-blue-600 text-white shadow-lg shadow-blue-200">
+                <i data-lucide="package" class="w-5 h-5"></i> جرد الأصناف
+            </button>
+            <button onclick="switchTab('history')" id="tab-history" class="tab-btn flex items-center gap-2 px-8 py-4 rounded-2xl font-black transition-all bg-white text-slate-600 border">
+                <i data-lucide="clipboard-list" class="w-5 h-5"></i> سجل العمليات
+            </button>
+        </div>
+
+        <!-- Toolbar -->
+        <div class="bg-white p-4 rounded-3xl shadow-sm border border-slate-100 mb-6 flex flex-col lg:flex-row justify-between items-center gap-4 print-hidden">
+            <div class="relative w-full lg:w-1/3">
+                <i data-lucide="search" class="absolute right-4 top-3.5 h-5 w-5 text-slate-400"></i>
+                <input id="searchInput" type="text" oninput="renderInventory()" placeholder="ابحث عن قطعة غيار..." 
+                    class="w-full pr-12 pl-4 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl outline-none focus:ring-2 focus:ring-blue-500/20 font-bold">
+            </div>
+            <div class="flex gap-2 w-full lg:w-auto">
+                <button onclick="toggleModal('transactionModal')" class="flex-1 lg:flex-none flex items-center justify-center gap-2 bg-slate-900 text-white px-6 py-3.5 rounded-2xl font-black hover:bg-black transition-all">
+                    <i data-lucide="plus" class="w-5 h-5"></i> حركة جديدة
+                </button>
+                <button onclick="toggleModal('itemModal')" class="flex-1 lg:flex-none flex items-center justify-center gap-2 bg-white text-blue-600 border-2 border-blue-600 px-6 py-3.5 rounded-2xl font-black hover:bg-blue-50 transition-all">
+                    إضافة صنف
+                </button>
+            </div>
+        </div>
+
+        <!-- Tables -->
+        <div class="bg-white rounded-3xl shadow-xl border border-slate-100 overflow-hidden">
+            <div id="inventorySection">
+                <div class="overflow-x-auto">
+                    <table class="w-full text-right">
+                        <thead class="bg-slate-50 border-b border-slate-100">
+                            <tr>
+                                <th class="px-6 py-5 text-slate-700 font-black">اسم الصنف</th>
+                                <th class="px-6 py-5 text-slate-700 font-black text-center">الرصيد المتاح</th>
+                                <th class="px-6 py-5 text-slate-700 font-black text-center">الوحدة</th>
+                            </tr>
+                        </thead>
+                        <tbody id="inventoryBody" class="divide-y divide-slate-50">
+                            <!-- Rows injected by JS -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div id="historySection" class="hidden">
+                <div class="overflow-x-auto">
+                    <table class="w-full text-right">
+                        <thead class="bg-slate-50 border-b border-slate-100">
+                            <tr>
+                                <th class="px-6 py-5 text-slate-700 font-black">التاريخ</th>
+                                <th class="px-6 py-5 text-slate-700 font-black text-center">الحركة</th>
+                                <th class="px-6 py-5 text-slate-700 font-black">الصنف</th>
+                                <th class="px-6 py-5 text-slate-700 font-black text-center">الكمية</th>
+                                <th class="px-6 py-5 text-slate-700 font-black text-center">المسؤول</th>
+                                <th class="px-6 py-5 text-slate-700 font-black">رقم الطلب / ملاحظات</th>
+                            </tr>
+                        </thead>
+                        <tbody id="historyBody" class="divide-y divide-slate-50">
+                            <!-- Rows injected by JS -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <div class="mt-8 flex justify-center gap-4 print-hidden">
+            <button onclick="window.print()" class="flex items-center gap-2 bg-slate-200 text-slate-700 px-8 py-3 rounded-2xl font-black hover:bg-slate-300 transition-all">
+                <i data-lucide="printer" class="w-5 h-5"></i> طباعة التقرير
+            </button>
+        </div>
+    </main>
+
+    <!-- Modals -->
+    <!-- Item Modal -->
+    <div id="itemModal" class="modal">
+        <div class="bg-white w-full max-w-lg rounded-3xl shadow-2xl overflow-hidden mx-4">
+            <div class="p-6 bg-slate-50 border-b flex justify-between items-center">
+                <h3 class="text-xl font-black text-slate-900">إضافة صنف جديد</h3>
+                <button onclick="toggleModal('itemModal')" class="text-slate-400 hover:text-rose-500"><i data-lucide="x"></i></button>
+            </div>
+            <form id="itemForm" class="p-6 space-y-4">
+                <div>
+                    <label class="block text-sm font-black text-slate-700 mb-1">اسم الصنف</label>
+                    <input name="name" required class="w-full px-4 py-3 bg-slate-50 border rounded-xl outline-none font-bold">
+                </div>
+                <div>
+                    <label class="block text-sm font-black text-slate-700 mb-1">الوحدة</label>
+                    <select name="unit" class="w-full px-4 py-3 bg-slate-50 border rounded-xl outline-none font-bold">
+                        <option value="قطعة">قطعة</option>
+                        <option value="لتر">لتر</option>
+                        <option value="متر">متر</option>
+                    </select>
+                </div>
+                <button type="submit" class="w-full bg-blue-600 text-white py-4 rounded-2xl font-black shadow-lg">حفظ سحابياً</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Transaction Modal -->
+    <div id="transactionModal" class="modal">
+        <div class="bg-white w-full max-w-lg rounded-3xl shadow-2xl overflow-hidden mx-4">
+            <div class="p-6 bg-slate-50 border-b flex justify-between items-center">
+                <h3 class="text-xl font-black text-slate-900">تسجيل حركة مخزنية</h3>
+                <button onclick="toggleModal('transactionModal')" class="text-slate-400 hover:text-rose-500"><i data-lucide="x"></i></button>
+            </div>
+            <form id="transactionForm" class="p-6 space-y-6">
+                <div class="flex bg-slate-100 p-1.5 rounded-2xl">
+                    <label class="flex-1">
+                        <input type="radio" name="type" value="in" checked class="hidden peer">
+                        <div class="text-center py-3 rounded-xl cursor-pointer font-black text-slate-400 peer-checked:bg-white peer-checked:text-blue-600 transition-all shadow-sm peer-checked:shadow-none">وارد (+)</div>
+                    </label>
+                    <label class="flex-1">
+                        <input type="radio" name="type" value="out" class="hidden peer">
+                        <div class="text-center py-3 rounded-xl cursor-pointer font-black text-slate-400 peer-checked:bg-white peer-checked:text-rose-600 transition-all shadow-sm peer-checked:shadow-none">منصرف (-)</div>
+                    </label>
+                </div>
+                <div class="space-y-4">
+                    <div>
+                        <label class="block text-sm font-black text-slate-700 mb-1">الصنف</label>
+                        <select name="itemId" id="txItemSelect" required class="w-full px-4 py-3 bg-slate-50 border rounded-xl outline-none font-bold"></select>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-black text-slate-700 mb-1">المسؤول (مورد/فني)</label>
+                        <select name="person" id="txPersonSelect" required class="w-full px-4 py-3 bg-slate-50 border rounded-xl outline-none font-bold"></select>
+                    </div>
+                    <div class="grid grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-sm font-black text-slate-700 mb-1">الكمية</label>
+                            <input name="quantity" type="number" min="1" required class="w-full px-4 py-3 bg-slate-50 border rounded-xl outline-none font-black">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-black text-slate-700 mb-1">رقم الطلب / ملاحظة</label>
+                            <input name="reference" placeholder="PO-123" class="w-full px-4 py-3 bg-slate-50 border rounded-xl outline-none font-bold">
+                        </div>
+                    </div>
+                </div>
+                <button type="submit" class="w-full bg-slate-900 text-white py-4 rounded-2xl font-black">تأكيد المزامنة</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Settings Modal -->
+    <div id="settingsModal" class="modal">
+        <div class="bg-white w-full max-w-lg rounded-3xl shadow-2xl overflow-hidden mx-4">
+            <div class="p-6 bg-slate-50 border-b flex justify-between items-center">
+                <h3 class="text-xl font-black text-slate-900">إدارة الموردين والفنيين</h3>
+                <button onclick="toggleModal('settingsModal')" class="text-slate-400 hover:text-rose-500"><i data-lucide="x"></i></button>
+            </div>
+            <div class="p-6 space-y-8">
+                <div>
+                    <h4 class="font-black text-blue-600 mb-2">إضافة مورد</h4>
+                    <div class="flex gap-2">
+                        <input id="newSup" class="flex-1 px-4 py-2 border rounded-xl font-bold" placeholder="اسم المورد">
+                        <button onclick="updateConfig('supplier', 'newSup')" class="bg-blue-600 text-white px-4 rounded-xl"><i data-lucide="plus"></i></button>
+                    </div>
+                    <div id="supList" class="mt-2 flex flex-wrap gap-2 text-xs"></div>
+                </div>
+                <div class="border-t pt-4">
+                    <h4 class="font-black text-emerald-600 mb-2">إضافة فني</h4>
+                    <div class="flex gap-2">
+                        <input id="newTech" class="flex-1 px-4 py-2 border rounded-xl font-bold" placeholder="اسم الفني">
+                        <button onclick="updateConfig('technician', 'newTech')" class="bg-emerald-600 text-white px-4 rounded-xl"><i data-lucide="plus"></i></button>
+                    </div>
+                    <div id="techList" class="mt-2 flex flex-wrap gap-2 text-xs"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Firebase SDKs -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, onAuthStateChanged, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, doc, onSnapshot, addDoc, updateDoc, setDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Firebase Setup
+        const firebaseConfig = JSON.parse(__firebase_config);
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'inventory-v3-html';
+
+        // Local State
+        let items = [];
+        let transactions = [];
+        let suppliers = [];
+        let technicians = [];
+        let currentUser = null;
+
+        // --- Functions ---
+        window.toggleModal = (id) => {
+            document.getElementById(id).classList.toggle('active');
+        };
+
+        window.switchTab = (tab) => {
+            const sections = ['inventory', 'history'];
+            sections.forEach(s => {
+                document.getElementById(s + 'Section').classList.add('hidden');
+                document.getElementById('tab-' + s).classList.replace('bg-blue-600', 'bg-white');
+                document.getElementById('tab-' + s).classList.replace('text-white', 'text-slate-600');
+            });
+            document.getElementById(tab + 'Section').classList.remove('hidden');
+            document.getElementById('tab-' + tab).classList.replace('bg-white', 'bg-blue-600');
+            document.getElementById('tab-' + tab).classList.replace('text-slate-600', 'text-white');
+        };
+
+        const renderInventory = () => {
+            const query = document.getElementById('searchInput').value.toLowerCase();
+            const body = document.getElementById('inventoryBody');
+            const select = document.getElementById('txItemSelect');
+            
+            const filtered = items.filter(i => i.name.toLowerCase().includes(query));
+            
+            body.innerHTML = filtered.map(item => `
+                <tr class="hover:bg-blue-50/30">
+                    <td class="px-6 py-5 font-bold">${item.name}</td>
+                    <td class="px-6 py-5 text-center font-black text-lg ${item.quantity < 5 ? 'text-rose-600' : ''}">${item.quantity}</td>
+                    <td class="px-6 py-5 text-center text-slate-500">${item.unit}</td>
+                </tr>
+            `).join('');
+
+            // Update Select
+            select.innerHTML = `<option value="">-- اختر صنفاً --</option>` + items.map(i => `<option value="${i.id}">${i.name} (${i.quantity})</option>`).join('');
+        };
+
+        const renderHistory = () => {
+            const body = document.getElementById('historyBody');
+            body.innerHTML = transactions.map(tx => `
+                <tr class="text-sm">
+                    <td class="px-6 py-5 text-[10px] font-mono text-slate-400">${new Date(tx.date).toLocaleString('ar-EG')}</td>
+                    <td class="px-6 py-5 text-center">
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-black ${tx.type === 'in' ? 'bg-blue-100 text-blue-700' : 'bg-rose-100 text-rose-700'}">
+                            ${tx.type === 'in' ? 'وارد' : 'منصرف'}
+                        </span>
+                    </td>
+                    <td class="px-6 py-5 font-bold">${tx.itemName}</td>
+                    <td class="px-6 py-5 text-center font-black">${tx.quantity}</td>
+                    <td class="px-6 py-5 text-center"><span class="bg-slate-100 px-2 py-1 rounded text-xs">${tx.person}</span></td>
+                    <td class="px-6 py-5 text-xs italic text-slate-500">${tx.reference || '-'}</td>
+                </tr>
+            `).join('');
+        };
+
+        const renderConfig = () => {
+            const supL = document.getElementById('supList');
+            const techL = document.getElementById('techList');
+            const txPers = document.getElementById('txPersonSelect');
+
+            supL.innerHTML = suppliers.map(s => `<span class="bg-blue-50 text-blue-700 p-1 rounded border border-blue-100">${s}</span>`).join('');
+            techL.innerHTML = technicians.map(t => `<span class="bg-emerald-50 text-emerald-700 p-1 rounded border border-emerald-100">${t}</span>`).join('');
+            
+            txPers.innerHTML = `<option value="">-- اختر المسؤول --</option>` + 
+                `<optgroup label="الموردين">${suppliers.map(s => `<option value="${s}">${s}</option>`).join('')}</optgroup>` +
+                `<optgroup label="الفنيين">${technicians.map(t => `<option value="${t}">${t}</option>`).join('')}</optgroup>`;
+        };
+
+        // Update Settings
+        window.updateConfig = async (type, inputId) => {
+            if (!currentUser) return;
+            const val = document.getElementById(inputId).value;
+            if (!val) return;
+
+            const configRef = doc(db, 'artifacts', appId, 'public', 'data', 'config', 'general');
+            const list = type === 'supplier' ? [...suppliers, val] : [...technicians, val];
+            await setDoc(configRef, { [type === 'supplier' ? 'suppliers' : 'technicians']: list }, { merge: true });
+            document.getElementById(inputId).value = '';
+        };
+
+        // --- Init Auth ---
+        onAuthStateChanged(auth, async (user) => {
+            if (!user) {
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+            } else {
+                currentUser = user;
+                initDataSync();
+            }
+        });
+
+        const initDataSync = () => {
+            const itemsCol = collection(db, 'artifacts', appId, 'public', 'data', 'inventory');
+            const transCol = collection(db, 'artifacts', appId, 'public', 'data', 'transactions');
+            const configDoc = doc(db, 'artifacts', appId, 'public', 'data', 'config', 'general');
+
+            onSnapshot(itemsCol, (snap) => {
+                items = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+                renderInventory();
+                document.getElementById('loadingScreen').style.display = 'none';
+            }, (e) => console.error(e));
+
+            onSnapshot(transCol, (snap) => {
+                transactions = snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a,b) => new Date(b.date) - new Date(a.date));
+                renderHistory();
+            });
+
+            onSnapshot(configDoc, (snap) => {
+                if (snap.exists()) {
+                    suppliers = snap.data().suppliers || [];
+                    technicians = snap.data().technicians || [];
+                    renderConfig();
+                }
+            });
+        };
+
+        // --- Form Handlers ---
+        document.getElementById('itemForm').onsubmit = async (e) => {
+            e.preventDefault();
+            const data = new FormData(e.target);
+            await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'inventory'), {
+                name: data.get('name'),
+                unit: data.get('unit'),
+                quantity: 0,
+                date: new Date().toISOString()
+            });
+            e.target.reset();
+            toggleModal('itemModal');
+        };
+
+        document.getElementById('transactionForm').onsubmit = async (e) => {
+            e.preventDefault();
+            const data = new FormData(e.target);
+            const id = data.get('itemId');
+            const type = data.get('type');
+            const qty = parseInt(data.get('quantity'));
+            const item = items.find(i => i.id === id);
+
+            if (type === 'out' && item.quantity < qty) {
+                alert("الرصيد غير كافٍ!");
+                return;
+            }
+
+            const newQty = type === 'in' ? item.quantity + qty : item.quantity - qty;
+            await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'inventory', id), { quantity: newQty });
+            
+            await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'transactions'), {
+                itemName: item.name,
+                type,
+                quantity: qty,
+                person: data.get('person'),
+                reference: data.get('reference'),
+                date: new Date().toISOString()
+            });
+
+            e.target.reset();
+            toggleModal('transactionModal');
+        };
+
+        // Run Icons
+        lucide.createIcons();
+    </script>
+</body>
+</html>
